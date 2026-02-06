@@ -1,37 +1,31 @@
-#include "RC522.h"
+#include "PCD.h"
+#include "PICC.h"
 #include "sl_sleeptimer.h"
-#include "em_gpio.h"
-#include "gpiointerrupt.h"
+#include "usart.h"
 
-#define RST_PORT  gpioPortC
-#define RST_PIN   6
-#define IRQ_PORT  gpioPortB
-#define IRQ_PIN   0
-
-static void IRQ_Callback(uint8_t intNo);
-
-/***************************************************************************//**
- * Initialize application.
- ******************************************************************************/
 void app_init(void)
 {
-  GPIO_PinModeSet(RST_PORT, RST_PIN, gpioModePushPull, 1);
-  GPIO_PinModeSet(IRQ_PORT, IRQ_PIN, gpioModeInputPullFilter, 1);
-  GPIO_ExtIntConfig(IRQ_PORT, IRQ_PIN, IRQ_PIN, false, true, true);
-  GPIOINT_CallbackRegister(IRQ_PIN, IRQ_Callback);
-  RC522_setup();
+	SPI_init();
+	USART_init();
+	sl_sleeptimer_delay_millisecond(500);	// power-up delay
+	USART_printString("RFID module is powered up.\n\r");
+	PCD_Init();										// init MFRC522
+	sl_sleeptimer_delay_millisecond(50);	// after-init delay
+	PCD_DumpVersionToSerial();					// show details of PCD - MFRC522 Card Reader details
+	USART_printString("Scan PICC to see UID, SAK, type, and data blocks...\n\r");
 }
 
-/***************************************************************************//**
- * App ticking function.
- ******************************************************************************/
+
 void app_process_action(void)
 {
-}
+	// Reset the loop if no new card present on the sensor/reader. This saves the entire process when idle.
+	if (! PICC_IsNewCardPresent())
+		return;
 
-static void IRQ_Callback(uint8_t intNo)
-{
-  if (intNo == IRQ_PIN) {
+	// Select one of the cards
+	if (! PICC_ReadCardSerial())
+		return;
 
-  }
+	// Dump debug info about the card; PICC_HaltA() is automatically called
+  PICC_DumpToSerial(&(mfrc522.uid));
 }
